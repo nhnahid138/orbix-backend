@@ -89,6 +89,12 @@ export function validateEnv(
       );
     }
   }
+  if (
+    env.BLOG_API_KEY !== undefined &&
+    env.BLOG_API_KEY !== '' &&
+    (typeof env.BLOG_API_KEY !== 'string' || env.BLOG_API_KEY.length < 24)
+  )
+    throw new Error('BLOG_API_KEY must contain at least 24 characters when set');
   for (const key of ['DB_SSL', 'EPS_ENABLED', 'EPS_SANDBOX', 'TRUST_PROXY']) {
     if (env[key] !== undefined && env[key] !== 'true' && env[key] !== 'false') {
       throw new Error(`${key} must be true or false`);
