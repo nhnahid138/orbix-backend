@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import {
   Address,
   AdminAuditLog,
+  BlogPost,
   Cart,
   CartItem,
   Category,
@@ -26,6 +27,7 @@ import { CategoryCover1764400000000 } from './database/migrations/1764400000000-
 import { FeaturedProducts1764500000000 } from './database/migrations/1764500000000-featured-products.js';
 import { CategoryMainImage1764600000000 } from './database/migrations/1764600000000-category-main-image.js';
 import { HomeBanners1764100000000 } from './database/migrations/1764100000000-home-banners.js';
+import { BlogPosts1764700000000 } from './database/migrations/1764700000000-blog-posts.js';
 
 export default new DataSource({
   type: 'postgres',
@@ -51,9 +53,10 @@ export default new DataSource({
     InventoryMovement,
     Review,
     AdminAuditLog,
+    BlogPost,
     HomeBanner,
   ],
-  migrations: [InitialCommerceSchema1764000000000, HomeBanners1764100000000, StoreBranding1764200000000, VariantCost1764300000000, CategoryCover1764400000000, FeaturedProducts1764500000000, CategoryMainImage1764600000000],
+  migrations: [InitialCommerceSchema1764000000000, HomeBanners1764100000000, StoreBranding1764200000000, VariantCost1764300000000, CategoryCover1764400000000, FeaturedProducts1764500000000, CategoryMainImage1764600000000, BlogPosts1764700000000],
   migrationsTableName: 'typeorm_migrations',
   synchronize: false,
   ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: true } : false,
