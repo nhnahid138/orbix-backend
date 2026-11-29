@@ -28,6 +28,7 @@ export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';
 export type FulfillmentStatus =
   'unfulfilled' | 'partially_fulfilled' | 'fulfilled' | 'returned';
 export type PaymentProvider = 'eps' | 'cod';
+export type BlogPostStatus = 'draft' | 'published';
 
 @Entity('users')
 @Index('uq_users_email', ['email'], { unique: true })
@@ -488,4 +489,30 @@ export class HomeBanner {
   @Column({ name: 'ends_at', type: 'timestamptz', nullable: true }) endsAt: Date | null;
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt: Date;
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' }) updatedAt: Date;
+}
+
+@Entity('blog_posts')
+@Index('uq_blog_posts_slug', ['slug'], { unique: true })
+@Index('idx_blog_posts_status_published', ['status', 'publishedAt'])
+export class BlogPost {
+  @PrimaryGeneratedColumn() id: number;
+  @Column({ type: 'varchar', length: 240 }) title: string;
+  @Column({ type: 'varchar', length: 260 }) slug: string;
+  @Column({ type: 'varchar', length: 600 }) excerpt: string;
+  @Column({ type: 'text' }) content: string;
+  @Column({ name: 'cover_image', type: 'text', nullable: true })
+  coverImage: string | null;
+  @Column({ type: 'varchar', length: 80, default: 'general' })
+  category: string;
+  @Column({ type: 'jsonb', default: () => "'[]'::jsonb" }) tags: string[];
+  @Column({ type: 'varchar', length: 20, default: 'draft' })
+  status: BlogPostStatus;
+  @Column({ type: 'varchar', length: 120, nullable: true }) author:
+    string | null;
+  @Column({ name: 'published_at', type: 'timestamptz', nullable: true })
+  publishedAt: Date | null;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt: Date;
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt: Date;
 }
