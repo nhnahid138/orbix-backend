@@ -95,6 +95,12 @@ export function validateEnv(
     (typeof env.BLOG_API_KEY !== 'string' || env.BLOG_API_KEY.length < 24)
   )
     throw new Error('BLOG_API_KEY must contain at least 24 characters when set');
+  if (
+    env.BLOG_SHEET_ID !== undefined &&
+    env.BLOG_SHEET_ID !== '' &&
+    (typeof env.BLOG_SHEET_ID !== 'string' || /\s/.test(env.BLOG_SHEET_ID))
+  )
+    throw new Error('BLOG_SHEET_ID must be a Google Sheets document ID when set');
   for (const key of ['DB_SSL', 'EPS_ENABLED', 'EPS_SANDBOX', 'TRUST_PROXY']) {
     if (env[key] !== undefined && env[key] !== 'true' && env[key] !== 'false') {
       throw new Error(`${key} must be true or false`);
