@@ -5,6 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { BlogPost, User } from '../database/entities.js';
 import { BlogController, BlogCreateGuard } from './blog.controller.js';
 import { BlogService } from './blog.service.js';
+import { BlogSheetSyncService } from './blog-sheet-sync.service.js';
 
 @Module({
   imports: [
@@ -20,6 +21,6 @@ import { BlogService } from './blog.service.js';
     }),
   ],
   controllers: [BlogController],
-  providers: [BlogService, BlogCreateGuard],
+  providers: [BlogService, BlogCreateGuard, BlogSheetSyncService],
 })
 export class BlogModule {}
