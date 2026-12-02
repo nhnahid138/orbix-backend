@@ -208,7 +208,10 @@ export class BlogSheetSyncService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async fetchRows(sheetId: string): Promise<SheetRow[]> {
-    const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/gviz/tq?tqx=out:json&sheet=Posts`;
+    // headers=1 is required: without it gviz merges the header row and the
+    // first data row into the column labels ("status ready"), so no row's
+    // status field is ever found and every post is silently skipped.
+    const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/gviz/tq?tqx=out:json&headers=1&sheet=Posts`;
     const response = await fetch(url, {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
