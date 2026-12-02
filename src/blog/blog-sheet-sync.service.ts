@@ -85,8 +85,12 @@ function parseGviz(text: string): SheetRow[] {
   const table = parsed.table;
   if (!table?.rows) return [];
 
-  let labels = (table.cols ?? []).map((col) =>
-    (col.label ?? '').trim().toLowerCase(),
+  // Belt-and-braces: if gviz ever returns polluted labels (header text merged
+  // with the first data row's values, e.g. "status ready" or
+  // "created_at 2026-12-01"), header names contain no spaces, so keep only
+  // the first whitespace-separated token.
+  let labels = (table.cols ?? []).map(
+    (col) => (col.label ?? '').trim().toLowerCase().split(/\s+/)[0] ?? '',
   );
   let rows = table.rows;
   // When gviz does not promote the first row to column labels, it stays as a
