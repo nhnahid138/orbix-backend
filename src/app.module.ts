@@ -46,6 +46,7 @@ import { ShoppingModule } from './shopping/shopping.module.js';
 import { UsersModule } from './users/users.module.js';
 import { BlogModule } from './blog/blog.module.js';
 import { BlogPosts1764700000000 } from './database/migrations/1764700000000-blog-posts.js';
+import { GuestOrders1764800000000 } from './database/migrations/1764800000000-guest-orders.js';
 
 const entities = [
   User,
@@ -85,7 +86,7 @@ const entities = [
             ? { rejectUnauthorized: true }
             : false,
         entities,
-        migrations: [InitialCommerceSchema1764000000000, HomeBanners1764100000000, StoreBranding1764200000000, VariantCost1764300000000, CategoryCover1764400000000, FeaturedProducts1764500000000, CategoryMainImage1764600000000, BlogPosts1764700000000],
+        migrations: [InitialCommerceSchema1764000000000, HomeBanners1764100000000, StoreBranding1764200000000, VariantCost1764300000000, CategoryCover1764400000000, FeaturedProducts1764500000000, CategoryMainImage1764600000000, BlogPosts1764700000000, GuestOrders1764800000000],
         migrationsTableName: 'typeorm_migrations',
         migrationsRun: false,
         synchronize: false,

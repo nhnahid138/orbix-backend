@@ -278,6 +278,10 @@ export class Coupon {
 @Index('uq_orders_user_idempotency', ['user', 'idempotencyKey'], {
   unique: true,
 })
+@Index('uq_orders_guest_idempotency', ['guestPhone', 'idempotencyKey'], {
+  unique: true,
+  where: '"guest_phone" IS NOT NULL AND "idempotency_key" IS NOT NULL',
+})
 export class Order {
   @PrimaryGeneratedColumn() id: number;
   @Column({ name: 'order_number', type: 'varchar', length: 40 })
@@ -289,9 +293,20 @@ export class Order {
     nullable: true,
   })
   idempotencyKey: string | null;
-  @ManyToOne(() => User, { onDelete: 'RESTRICT' })
+  @ManyToOne(() => User, { nullable: true, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'user_id' })
-  user: User;
+  user: User | null;
+  @Column({ name: 'guest_name', type: 'varchar', length: 120, nullable: true })
+  guestName: string | null;
+  @Column({ name: 'guest_phone', type: 'varchar', length: 20, nullable: true })
+  guestPhone: string | null;
+  @Column({
+    name: 'guest_token_hash',
+    type: 'varchar',
+    length: 64,
+    nullable: true,
+  })
+  guestTokenHash: string | null;
   @ManyToOne(() => Coupon, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'coupon_id' })
   coupon: Coupon | null;

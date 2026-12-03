@@ -33,7 +33,7 @@ async function bootstrap() {
     origin: trustedOrigins(config.getOrThrow<string>('CORS_ORIGINS')),
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Api-Key'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Api-Key', 'X-Guest-Token'],
   });
   app.useGlobalPipes(
     new ValidationPipe({

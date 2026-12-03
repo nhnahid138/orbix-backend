@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import {
   ConflictException,
   Injectable,
@@ -8,7 +8,11 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, QueryFailedError, Repository } from 'typeorm';
+import {
+  guestTokenMatches,
+  hashGuestToken,
+} from '../common/guest-token.js';
 import {
   Address,
   Cart,
@@ -232,6 +236,266 @@ export class OrdersService {
         relations: { items: true, payments: true },
       });
     });
+  }
+
+  async guestCheckout(input: {
+    customerName: string;
+    phone: string;
+    address: {
+      addressLine: string;
+      area: string;
+      city: string;
+      postalCode?: string;
+      notes?: string;
+    };
+    items: Array<{ variantId: number; quantity: number }>;
+    couponCode?: string;
+    paymentProvider: 'eps' | 'cod';
+    idempotencyKey: string;
+  }) {
+    const epsKeys = [
+      'EPS_USERNAME',
+      'EPS_PASSWORD',
+      'EPS_HASH_KEY',
+      'EPS_MERCHANT_ID',
+      'EPS_STORE_ID',
+      'API_PUBLIC_URL',
+    ];
+    if (
+      input.paymentProvider === 'eps' &&
+      (this.config.get('EPS_ENABLED') !== 'true' ||
+        epsKeys.some((key) => !this.config.get<string>(key)))
+    ) {
+      throw new ServiceUnavailableException(
+        'Online payments are not configured yet; choose cash on delivery',
+      );
+    }
+
+    const quantities = new Map<number, number>();
+    for (const item of input.items) {
+      quantities.set(
+        item.variantId,
+        (quantities.get(item.variantId) ?? 0) + item.quantity,
+      );
+    }
+    const lines = [...quantities.entries()].sort((a, b) => a[0] - b[0]);
+    if (!lines.length)
+      throw new UnprocessableEntityException('Cart is empty');
+    for (const [, quantity] of lines) {
+      if (quantity < 1 || quantity > 99)
+        throw new UnprocessableEntityException('Invalid item quantity');
+    }
+
+    const guestToken = randomBytes(32).toString('hex');
+    try {
+      const { order, created } = await this.dataSource.transaction(
+        async (manager) => {
+          const existing = await manager.findOne(Order, {
+            where: {
+              guestPhone: input.phone,
+              idempotencyKey: input.idempotencyKey,
+            },
+            relations: { items: true, payments: true },
+          });
+          if (existing) return { order: existing, created: false };
+
+          const checkoutLines: Array<{
+            variant: ProductVariant;
+            productName: string;
+            quantity: number;
+            lineTotal: number;
+          }> = [];
+          for (const [variantId, quantity] of lines) {
+            const variant = await manager.findOne(ProductVariant, {
+              where: { id: variantId, isActive: true },
+              relations: { product: true },
+              lock: {
+                mode: 'pessimistic_write',
+                tables: ['product_variants'],
+              },
+            });
+            if (!variant || variant.product.status !== 'active')
+              throw new UnprocessableEntityException(
+                'A cart item is no longer available',
+              );
+            if (variant.stockQuantity < quantity)
+              throw new UnprocessableEntityException(
+                `Insufficient stock for ${variant.sku}`,
+              );
+            checkoutLines.push({
+              variant,
+              productName: variant.product.name,
+              quantity,
+              lineTotal: variant.priceMinor * quantity,
+            });
+          }
+
+          const subtotalMinor = checkoutLines.reduce(
+            (sum, line) => sum + line.lineTotal,
+            0,
+          );
+          const { coupon, discountMinor } = await this.coupons.calculate(
+            input.couponCode,
+            subtotalMinor,
+            true,
+            manager,
+          );
+          const shippingMinor =
+            input.address.city.trim().toLowerCase() === 'dhaka'
+              ? 8000
+              : 14000;
+          const totalMinor = subtotalMinor - discountMinor + shippingMinor;
+          if (totalMinor > 2_000_000_000)
+            throw new UnprocessableEntityException(
+              'Order total exceeds the supported limit',
+            );
+
+          const order = manager.create(Order, {
+            orderNumber: this.orderNumber(),
+            idempotencyKey: input.idempotencyKey,
+            user: null,
+            guestName: input.customerName,
+            guestPhone: input.phone,
+            guestTokenHash: hashGuestToken(guestToken),
+            coupon,
+            shippingAddress: {
+              recipient: input.customerName,
+              phone: input.phone,
+              line1: input.address.addressLine,
+              line2: input.address.area,
+              city: input.address.city,
+              region: input.address.area,
+              postalCode: input.address.postalCode ?? null,
+              country: 'BD',
+              notes: input.address.notes ?? null,
+            },
+            orderStatus:
+              input.paymentProvider === 'cod'
+                ? 'confirmed'
+                : 'pending_payment',
+            paymentStatus: 'pending',
+            fulfillmentStatus: 'unfulfilled',
+            subtotalMinor,
+            discountMinor,
+            shippingMinor,
+            totalMinor,
+            currency: 'BDT',
+            paymentDeadline:
+              input.paymentProvider === 'eps'
+                ? new Date(Date.now() + 15 * 60 * 1000)
+                : null,
+          });
+          const savedOrder = await manager.save(order);
+
+          for (const line of checkoutLines) {
+            const variant = line.variant;
+            variant.stockQuantity -= line.quantity;
+            await manager.save(variant);
+            await manager.save(
+              manager.create(OrderItem, {
+                order: savedOrder,
+                variant,
+                productName: line.productName,
+                sku: variant.sku,
+                unitPriceMinor: variant.priceMinor,
+                quantity: line.quantity,
+                lineTotalMinor: line.lineTotal,
+              }),
+            );
+            await manager.save(
+              manager.create(InventoryMovement, {
+                variant,
+                order: savedOrder,
+                actor: null,
+                quantityDelta: -line.quantity,
+                reason: 'order_reserved',
+                note: savedOrder.orderNumber,
+              }),
+            );
+          }
+
+          if (coupon) {
+            coupon.usageCount += 1;
+            await manager.save(coupon);
+          }
+          const payment = manager.create(Payment, {
+            order: savedOrder,
+            provider: input.paymentProvider,
+            status: 'pending',
+            amountMinor: totalMinor,
+            currency: 'BDT',
+            merchantTransactionId:
+              input.paymentProvider === 'eps'
+                ? this.merchantTransactionId()
+                : null,
+            providerTransactionId: null,
+            idempotencyKey: input.idempotencyKey,
+            providerMetadata: {},
+            paidAt: null,
+          });
+          await manager.save(payment);
+          const fresh = await manager.findOneOrFail(Order, {
+            where: { id: savedOrder.id },
+            relations: { items: true, payments: true },
+          });
+          return { order: fresh, created: true };
+        },
+      );
+      return {
+        ...this.publicGuestOrder(order),
+        guestToken: created ? guestToken : null,
+      };
+    } catch (error) {
+      // A concurrent retry with the same phone + idempotency key can race the
+      // in-transaction lookup; the partial unique index rejects the second
+      // insert, so return the order that won the race instead of failing.
+      if (
+        error instanceof QueryFailedError &&
+        (error.driverError as { code?: string } | undefined)?.code === '23505'
+      ) {
+        const existing = await this.orders.findOne({
+          where: {
+            guestPhone: input.phone,
+            idempotencyKey: input.idempotencyKey,
+          },
+          relations: { items: true, payments: true },
+        });
+        if (existing)
+          return { ...this.publicGuestOrder(existing), guestToken: null };
+      }
+      throw error;
+    }
+  }
+
+  async trackGuestOrder(orderNumber: string, phone: string) {
+    const order = await this.orders.findOne({
+      where: { orderNumber },
+      relations: { items: true, payments: true },
+    });
+    if (!order || !order.guestPhone || order.guestPhone !== phone)
+      throw new NotFoundException('Order not found');
+    return this.publicGuestOrder(order);
+  }
+
+  async getGuestOrder(orderNumber: string, token: string | undefined) {
+    if (!token) throw new NotFoundException('Order not found');
+    const order = await this.orders.findOne({
+      where: { orderNumber },
+      relations: { items: true, payments: true },
+    });
+    if (
+      !order ||
+      !order.guestTokenHash ||
+      !guestTokenMatches(token, order.guestTokenHash)
+    )
+      throw new NotFoundException('Order not found');
+    return this.publicGuestOrder(order);
+  }
+
+  private publicGuestOrder(order: Order) {
+    const { guestTokenHash, ...response } = order;
+    void guestTokenHash;
+    return response;
   }
 
   async listMine(userId: number, page = 1, limit = 20) {
