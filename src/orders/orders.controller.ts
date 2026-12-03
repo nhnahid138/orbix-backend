@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   Headers,
+  NotFoundException,
   Param,
   ParseIntPipe,
   Patch,
@@ -11,13 +12,19 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
 import type { Request } from 'express';
 import { AdminAuditService } from '../common/admin-audit.service.js';
-import { CurrentUser, Roles } from '../common/security.decorators.js';
+import {
+  CurrentUser,
+  Public,
+  Roles,
+} from '../common/security.decorators.js';
 import type { AuthenticatedUser } from '../common/security.decorators.js';
 import { CouponDto, UpdateCouponDto } from './coupon.dto.js';
 import { CouponService } from './coupon.service.js';
+import { GuestCheckoutDto } from './guest-checkout.dto.js';
 import { OrdersService } from './orders.service.js';
 import { CheckoutDto } from '../shopping/shopping.dto.js';
 
@@ -66,6 +73,50 @@ export class OrdersController {
       paymentProvider: body.paymentProvider,
       idempotencyKey: key,
     });
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('guest-checkout')
+  guestCheckout(
+    @Body() body: GuestCheckoutDto,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    if (!key || key.length < 8 || key.length > 100)
+      throw new BadRequestException(
+        'Idempotency-Key header (8–100 chars) is required',
+      );
+    return this.orders.guestCheckout({
+      customerName: body.customerName,
+      phone: body.phone,
+      address: body.address,
+      items: body.items,
+      couponCode: body.couponCode,
+      paymentProvider: body.paymentProvider,
+      idempotencyKey: key,
+    });
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Get('track')
+  track(
+    @Query('orderNumber') orderNumber?: string,
+    @Query('phone') phone?: string,
+  ) {
+    if (!orderNumber || !phone)
+      throw new NotFoundException('Order not found');
+    return this.orders.trackGuestOrder(orderNumber, phone);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Get('guest/:orderNumber')
+  getGuest(
+    @Param('orderNumber') orderNumber: string,
+    @Headers('x-guest-token') token?: string,
+  ) {
+    return this.orders.getGuestOrder(orderNumber, token);
   }
 
   @Get() list(

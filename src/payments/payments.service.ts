@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, IsNull, Repository } from 'typeorm';
+import { guestTokenMatches } from '../common/guest-token.js';
 import { Payment } from '../database/entities.js';
 import { EpsClient } from './eps.client.js';
 
@@ -41,32 +42,75 @@ export class PaymentsService {
   }
 
   async initialize(paymentId: number, userId: number) {
-    const payment = await this.payments.findOne({
-      where: { id: paymentId },
-      relations: { order: { user: true, items: true } },
-    });
-    if (!payment) throw new NotFoundException('Payment not found');
-    if (payment.order.user.id !== userId) throw new ForbiddenException();
-    if (payment.status !== 'pending')
-      throw new ConflictException('Payment is no longer pending');
-    if (payment.provider === 'cod')
-      return {
-        paymentId,
-        provider: 'cod',
-        instructions: 'Pay the courier on delivery.',
-      };
-    if (!payment.merchantTransactionId)
-      throw new ConflictException('Payment transaction is not initialized');
+    const payment = await this.findPayment(paymentId);
     const user = payment.order.user;
-    const epsResult = await this.eps.initializePayment({
-      merchantTransactionId: payment.merchantTransactionId,
-      orderNumber: payment.order.orderNumber,
-      amountMinor: payment.amountMinor,
+    if (!user || user.id !== userId) throw new ForbiddenException();
+    return this.initializePayment(payment, {
       customerName: user.name,
       customerEmail: user.email,
       customerPhone:
         user.phoneNumber ??
         this.stringValue(payment.order.shippingAddress.phone),
+    });
+  }
+
+  async initializeGuest(paymentId: number, token: string | undefined) {
+    const payment = await this.findPayment(paymentId);
+    const order = payment.order;
+    if (
+      !token ||
+      order.user ||
+      !order.guestTokenHash ||
+      !guestTokenMatches(token, order.guestTokenHash)
+    )
+      throw new NotFoundException('Payment not found');
+    return this.initializePayment(payment, {
+      customerName:
+        order.guestName ??
+        this.stringValue(order.shippingAddress.recipient),
+      // Guests have no account email; EPS requires one, so a per-order
+      // placeholder on the store's own domain is used.
+      customerEmail: `guest-${order.orderNumber.toLowerCase()}@orbixbd.tech`,
+      customerPhone:
+        order.guestPhone ??
+        this.stringValue(order.shippingAddress.phone),
+    });
+  }
+
+  private async findPayment(paymentId: number) {
+    const payment = await this.payments.findOne({
+      where: { id: paymentId },
+      relations: { order: { user: true, items: true } },
+    });
+    if (!payment) throw new NotFoundException('Payment not found');
+    return payment;
+  }
+
+  private async initializePayment(
+    payment: Payment,
+    customer: {
+      customerName: string;
+      customerEmail: string;
+      customerPhone: string;
+    },
+  ) {
+    if (payment.status !== 'pending')
+      throw new ConflictException('Payment is no longer pending');
+    if (payment.provider === 'cod')
+      return {
+        paymentId: payment.id,
+        provider: 'cod',
+        instructions: 'Pay the courier on delivery.',
+      };
+    if (!payment.merchantTransactionId)
+      throw new ConflictException('Payment transaction is not initialized');
+    const epsResult = await this.eps.initializePayment({
+      merchantTransactionId: payment.merchantTransactionId,
+      orderNumber: payment.order.orderNumber,
+      amountMinor: payment.amountMinor,
+      customerName: customer.customerName,
+      customerEmail: customer.customerEmail,
+      customerPhone: customer.customerPhone,
       address: payment.order.shippingAddress,
       productName: payment.order.items
         .map((item) => item.productName)
@@ -78,7 +122,7 @@ export class PaymentsService {
       { providerTransactionId: epsResult.transactionId },
     );
     return {
-      paymentId,
+      paymentId: payment.id,
       orderNumber: payment.order.orderNumber,
       redirectUrl: epsResult.redirectUrl,
     };
@@ -90,7 +134,8 @@ export class PaymentsService {
       relations: { order: { user: true } },
     });
     if (!payment) throw new NotFoundException('Payment not found');
-    if (payment.order.user.id !== userId) throw new ForbiddenException();
+    if (!payment.order.user || payment.order.user.id !== userId)
+      throw new ForbiddenException();
     return {
       id: payment.id,
       orderNumber: payment.order.orderNumber,

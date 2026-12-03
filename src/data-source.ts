@@ -28,6 +28,7 @@ import { FeaturedProducts1764500000000 } from './database/migrations/17645000000
 import { CategoryMainImage1764600000000 } from './database/migrations/1764600000000-category-main-image.js';
 import { HomeBanners1764100000000 } from './database/migrations/1764100000000-home-banners.js';
 import { BlogPosts1764700000000 } from './database/migrations/1764700000000-blog-posts.js';
+import { GuestOrders1764800000000 } from './database/migrations/1764800000000-guest-orders.js';
 
 export default new DataSource({
   type: 'postgres',
@@ -56,7 +57,7 @@ export default new DataSource({
     BlogPost,
     HomeBanner,
   ],
-  migrations: [InitialCommerceSchema1764000000000, HomeBanners1764100000000, StoreBranding1764200000000, VariantCost1764300000000, CategoryCover1764400000000, FeaturedProducts1764500000000, CategoryMainImage1764600000000, BlogPosts1764700000000],
+  migrations: [InitialCommerceSchema1764000000000, HomeBanners1764100000000, StoreBranding1764200000000, VariantCost1764300000000, CategoryCover1764400000000, FeaturedProducts1764500000000, CategoryMainImage1764600000000, BlogPosts1764700000000, GuestOrders1764800000000],
   migrationsTableName: 'typeorm_migrations',
   synchronize: false,
   ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: true } : false,

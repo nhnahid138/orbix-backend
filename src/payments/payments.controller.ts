@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   Param,
   ParseIntPipe,
@@ -10,6 +11,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Throttle } from '@nestjs/throttler';
 import { IsString, MaxLength, MinLength } from 'class-validator';
 import type { Response } from 'express';
 import { CurrentUser, Public } from '../common/security.decorators.js';
@@ -39,6 +41,16 @@ export class PaymentsController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.payments.initialize(id, user.id);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('guest/:paymentId/initialize')
+  initializeGuest(
+    @Param('paymentId', ParseIntPipe) id: number,
+    @Headers('x-guest-token') token?: string,
+  ) {
+    return this.payments.initializeGuest(id, token);
   }
 
   @Get(':paymentId')
