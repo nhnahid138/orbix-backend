@@ -45,6 +45,7 @@ import { ReviewsModule } from './reviews/reviews.module.js';
 import { ShoppingModule } from './shopping/shopping.module.js';
 import { UsersModule } from './users/users.module.js';
 import { BlogModule } from './blog/blog.module.js';
+import { ReportsModule } from './reports/reports.module.js';
 import { BlogPosts1764700000000 } from './database/migrations/1764700000000-blog-posts.js';
 import { GuestOrders1764800000000 } from './database/migrations/1764800000000-guest-orders.js';
 
@@ -112,6 +113,7 @@ const entities = [
     UsersModule,
     AdminModule,
     BlogModule,
+    ReportsModule,
   ],
   controllers: [HealthController, BrandingController],
   providers: [
