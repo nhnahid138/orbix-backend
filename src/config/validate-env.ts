@@ -96,6 +96,14 @@ export function validateEnv(
   )
     throw new Error('BLOG_API_KEY must contain at least 24 characters when set');
   if (
+    env.ORDERS_API_KEY !== undefined &&
+    env.ORDERS_API_KEY !== '' &&
+    (typeof env.ORDERS_API_KEY !== 'string' || env.ORDERS_API_KEY.length < 24)
+  )
+    throw new Error(
+      'ORDERS_API_KEY must contain at least 24 characters when set',
+    );
+  if (
     env.BLOG_SHEET_ID !== undefined &&
     env.BLOG_SHEET_ID !== '' &&
     (typeof env.BLOG_SHEET_ID !== 'string' || /\s/.test(env.BLOG_SHEET_ID))
